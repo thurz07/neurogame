@@ -279,12 +279,6 @@
         </div>
     </div>
 
-    <!-- MODAL DE AVISO FASE BLOQUEADA -->
-    <div id="lockedPhaseToast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] hidden bg-neuro-darkCard border border-neuro-gold text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 transition-all">
-        <i class="fa-solid fa-lock text-neuro-gold text-lg"></i>
-        <span class="text-xs sm:text-sm font-semibold" id="lockedPhaseToastText">Conclua a fase anterior para desbloquear esta!</span>
-    </div>
-
     <!-- CARREGAMENTO DOS SCRIPTS E BASES DE DADOS -->
     <script src="js/audio.js"></script>
     
@@ -305,10 +299,10 @@
     <!-- Script Principal -->
     <script src="js/app.js"></script>
 
-    <!-- Script de controle dos Pop-ups, Pontos do Conhecimento e Bloqueio Progressivo de Fases -->
+    <!-- Script de controle dos Pop-ups e Pontos do Conhecimento -->
     <script>
         // ==========================================
-        // 1. MODAIS DE BLOQUEIO E MANUTENÇÃO
+        // 1. MODAIS DE BLOQUEIO DE SÉRIE E MANUTENÇÃO
         // ==========================================
         function openLockedGradeModal(gradeName) {
             document.getElementById('lockedGradeTitle').innerText = gradeName;
@@ -372,8 +366,8 @@
         const phasesCompletedEl = document.getElementById('phasesCompleted');
         const navUserAreaEl = document.getElementById('navUserArea');
         const gamePlaygroundEl = document.getElementById('gamePlayground');
+        const phasesListContainer = document.getElementById('phasesListContainer');
 
-        // Calcula sempre: fases concluídas * 50 pontos do conhecimento
         function syncKnowledgePoints() {
             if (!phasesCompletedEl || !userCoinsEl) return;
             const match = phasesCompletedEl.textContent.match(/^(\d+)/);
@@ -384,7 +378,6 @@
                 userCoinsEl.textContent = expectedPoints;
             }
 
-            // Sincroniza também caso o navbar superior exiba pontos/moedas
             if (navUserAreaEl) {
                 const walker = document.createTreeWalker(navUserAreaEl, NodeFilter.SHOW_TEXT, null, false);
                 let node;
@@ -396,7 +389,17 @@
             }
         }
 
-        // Substitui textos de "Moedas" por "Pontos do Conhecimento" na tela de resultado do jogo
+        function updatePhaseListRewards() {
+            if (!phasesListContainer) return;
+            const walker = document.createTreeWalker(phasesListContainer, NodeFilter.SHOW_TEXT, null, false);
+            let node;
+            while ((node = walker.nextNode())) {
+                if (/moedas?/i.test(node.nodeValue)) {
+                    node.nodeValue = node.nodeValue.replace(/\+?\s*\d*\s*moedas?/gi, `+${POINTS_PER_PHASE} Pontos do Conhecimento`);
+                }
+            }
+        }
+
         function updateGameResultText() {
             if (!gamePlaygroundEl) return;
             const walker = document.createTreeWalker(gamePlaygroundEl, NodeFilter.SHOW_TEXT, null, false);
@@ -411,109 +414,12 @@
         }
 
         // ==========================================
-        // 3. BLOQUEIO PROGRESSIVO DAS FASES (1 A 10)
-        // ==========================================
-        const phasesListContainer = document.getElementById('phasesListContainer');
-        let toastTimeout = null;
-
-        function showLockedPhaseToast(phaseNumber) {
-            const toast = document.getElementById('lockedPhaseToast');
-            const text = document.getElementById('lockedPhaseToastText');
-            text.textContent = `Fase ${phaseNumber} bloqueada! Conclua a Fase ${phaseNumber - 1} primeiro para desbloquear.`;
-            toast.classList.remove('hidden');
-
-            clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(() => {
-                toast.classList.add('hidden');
-            }, 3000);
-        }
-
-        function isPhaseCompletedElement(el) {
-            const html = el.innerHTML.toLowerCase();
-            const text = el.textContent.toLowerCase();
-            return (
-                text.includes('concluída') ||
-                text.includes('concluido') ||
-                text.includes('completo') ||
-                html.includes('fa-check') ||
-                html.includes('emerald') ||
-                el.dataset.completed === 'true'
-            );
-        }
-
-        function applyProgressivePhaseLocks() {
-            if (!phasesListContainer) return;
-            const phaseCards = Array.from(phasesListContainer.children);
-            if (phaseCards.length === 0) return;
-
-            let previousCompleted = true; // Fase 1 sempre começa liberada
-
-            phaseCards.forEach((card, index) => {
-                const phaseNum = index + 1;
-                const completed = isPhaseCompletedElement(card);
-
-                // Limpa estilos anteriores antes de reaplicar
-                card.classList.remove('opacity-50', 'grayscale', 'cursor-not-allowed', 'border-slate-700/60');
-                delete card.dataset.phaseLocked;
-
-                const oldLockBadge = card.querySelector('.progressive-lock-badge');
-                if (oldLockBadge) oldLockBadge.remove();
-
-                if (previousCompleted) {
-                    // Fase liberada (ou já concluída)
-                    card.dataset.phaseLocked = 'false';
-
-                    // Atualiza recompensa visual no card da fase para +50 Pontos do Conhecimento
-                    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT, null, false);
-                    let node;
-                    while ((node = walker.nextNode())) {
-                        if (/moedas?/i.test(node.nodeValue)) {
-                            node.nodeValue = node.nodeValue.replace(/\+?\s*\d*\s*moedas?/gi, `+${POINTS_PER_PHASE} Pontos do Conhecimento`);
-                        }
-                    }
-
-                    // A próxima fase só será liberada se esta estiver concluída
-                    previousCompleted = completed;
-                } else {
-                    // Fase bloqueada
-                    card.dataset.phaseLocked = 'true';
-                    card.dataset.phaseNum = phaseNum;
-                    card.classList.add('opacity-50', 'grayscale', 'cursor-not-allowed', 'border-slate-700/60');
-
-                    // Adiciona etiqueta visual de Bloqueada no card
-                    card.style.position = 'relative';
-                    const lockBadge = document.createElement('div');
-                    lockBadge.className = 'progressive-lock-badge mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-neuro-deep border border-neuro-gold/40 text-neuro-gold text-[11px] font-bold';
-                    lockBadge.innerHTML = `<i class="fa-solid fa-lock text-[10px]"></i> <span>Bloqueada • Complete a Fase ${phaseNum - 1}</span>`;
-                    card.appendChild(lockBadge);
-
-                    // Desabilita botões internos se existirem
-                    card.querySelectorAll('button').forEach(btn => {
-                        btn.style.pointerEvents = 'none';
-                    });
-
-                    previousCompleted = false;
-                }
-            });
-        }
-
-        // Intercepta qualquer clique em uma fase bloqueada antes do app.js abrir o jogo
-        phasesListContainer.addEventListener('click', function(e) {
-            const card = Array.from(phasesListContainer.children).find(child => child.contains(e.target));
-            if (card && card.dataset.phaseLocked === 'true') {
-                e.stopImmediatePropagation();
-                e.preventDefault();
-                showLockedPhaseToast(Number(card.dataset.phaseNum));
-            }
-        }, true);
-
-        // ==========================================
-        // 4. OBSERVADORES DE ATUALIZAÇÃO EM TEMPO REAL
+        // 3. OBSERVADORES DE ATUALIZAÇÃO EM TEMPO REAL
         // ==========================================
         const phasesModalObserver = new MutationObserver(() => {
-            applyProgressivePhaseLocks();
+            updatePhaseListRewards();
         });
-        phasesModalObserver.observe(phasesListContainer, { childList: true });
+        if (phasesListContainer) phasesModalObserver.observe(phasesListContainer, { childList: true });
 
         const pointsObserver = new MutationObserver(() => {
             syncKnowledgePoints();
